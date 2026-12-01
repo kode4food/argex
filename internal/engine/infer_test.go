@@ -144,7 +144,7 @@ func TestStaticTypeKnown(t *testing.T) {
 	}
 	result := program.StaticType()
 	assert.True(t, result.Known())
-	assert.True(t, result.Is(argex.TypeBool))
+	assert.True(t, result.Is(argex.KindBool))
 
 	expr, err = argex.Parse(`value.status`)
 	if !assert.NoError(t, err) {
@@ -171,7 +171,7 @@ func TestStaticTypeEnv(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	assert.True(t, program.StaticType().Is(argex.TypeNumber))
+	assert.True(t, program.StaticType().Is(argex.KindNumber))
 	expr, err = argex.Parse(`limit + "x"`)
 	if !assert.NoError(t, err) {
 		return
@@ -276,7 +276,7 @@ func TestStaticTypeDoesNotEvaluate(t *testing.T) {
 			calls++
 			return float64(42), nil
 		},
-		Result: argex.TypeNumber,
+		Result: argex.KindNumber,
 	}
 	env, err := argex.DefaultEnv().Bind("answer", fn)
 	if !assert.NoError(t, err) {
@@ -290,13 +290,13 @@ func TestStaticTypeDoesNotEvaluate(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	assert.True(t, program.StaticType().Is(argex.TypeNumber))
+	assert.True(t, program.StaticType().Is(argex.KindNumber))
 	assert.Zero(t, calls)
 	value, err := program.Eval(nil)
 	assert.NoError(t, err)
 	assert.Equal(t, float64(42), value)
 	assert.Equal(t, 1, calls)
-	assert.True(t, program.StaticType().Is(argex.TypeNumber))
+	assert.True(t, program.StaticType().Is(argex.KindNumber))
 	assert.Equal(t, 1, calls)
 }
 

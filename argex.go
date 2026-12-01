@@ -19,23 +19,23 @@ type (
 	// Missing distinguishes absent data from an explicit JSON null
 	Missing = engine.Missing
 
-	// TypeTag is a single possible runtime type for an expression's result
-	TypeTag = engine.TypeTag
+	// Kind is the union of every runtime type an expression might evaluate to
+	Kind = engine.Kind
 
-	// TypeSet is the union of every TypeTag an expression might evaluate to
-	TypeSet = engine.TypeSet
+	// Shape is a Kind with the known fields of its objects and the element shape of its arrays
+	Shape = engine.Shape
 )
 
 const (
-	TypeBool     = engine.TypeBool
-	TypeNumber   = engine.TypeNumber
-	TypeString   = engine.TypeString
-	TypeArray    = engine.TypeArray
-	TypeObject   = engine.TypeObject
-	TypeNull     = engine.TypeNull
-	TypeMissing  = engine.TypeMissing
-	TypeFunction = engine.TypeFunction
-	TypeAny      = engine.TypeAny
+	KindBool     = engine.KindBool
+	KindNumber   = engine.KindNumber
+	KindString   = engine.KindString
+	KindArray    = engine.KindArray
+	KindObject   = engine.KindObject
+	KindNull     = engine.KindNull
+	KindMissing  = engine.KindMissing
+	KindFunction = engine.KindFunction
+	KindAny      = engine.KindAny
 )
 
 var (

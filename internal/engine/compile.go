@@ -49,7 +49,7 @@ func (e *Env) Compile(expr *Expression) (*Program, error) {
 			code:       make(isa.Instructions, 0, size+size/2),
 			constants:  make([]any, 0, size/2),
 			localCount: rootSlot + 1,
-			resultType: root.inferred,
+			result:     rootResult(root),
 		},
 		nextSlot: rootSlot + 1,
 	}

@@ -16,7 +16,7 @@ type (
 		iterations []iterationSpec
 		stackSize  int
 		localCount int
-		resultType TypeSet
+		result     Shape
 	}
 
 	iterationSpec struct {
@@ -189,13 +189,13 @@ func (p *Program) Eval(this any) (any, error) {
 
 		case isa.AssertType:
 			actual := literalType(MEM[SP-1])
-			if actual&TypeSet(op) != 0 {
+			if actual&Kind(op) != 0 {
 				continue
 			}
-			if actual.Is(TypeMissing) || actual.Is(TypeNull) {
+			if actual.Is(KindMissing) || actual.Is(KindNull) {
 				return nil, fmt.Errorf("%w: value is missing or null", ErrMissing)
 			}
-			return nil, fmt.Errorf("%w: expected %s, got %s", ErrType, TypeSet(op), actual)
+			return nil, fmt.Errorf("%w: expected %s, got %s", ErrType, Kind(op), actual)
 
 		case isa.Not:
 			value, ok := MEM[SP-1].(bool)

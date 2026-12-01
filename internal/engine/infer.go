@@ -8,66 +8,73 @@ import (
 )
 
 type (
-	// TypeTag is a single possible runtime type for an expression's result
-	TypeTag uint16
+	// Shape is a Kind with the known fields of its objects and the element shape of its arrays.
+	// Shapes are shared with compiled programs and must not be mutated while in use
+	Shape struct {
+		Kind                     // Every type the value might have. Zero is unknown
+		Fields map[string]*Shape // Known object fields
+		Closed bool              // The object holds only its known fields
+		Elem   *Shape            // Array element shape, when known
+	}
 
-	// TypeSet is the union of every TypeTag an expression might evaluate to
-	TypeSet uint16
+	// Kind is the union of every runtime type an expression might evaluate to
+	Kind uint16
 
 	// typedName is a let or stage binding visible to the node being annotated
 	typedName struct {
 		name     string
-		inferred TypeSet
+		inferred Kind
+		shape    *Shape
 	}
 )
 
 const (
-	TypeBool TypeTag = 1 << iota
-	TypeNumber
-	TypeString
-	TypeArray
-	TypeObject
-	TypeNull
-	TypeMissing
-	TypeFunction
-	TypeAny
+	KindBool Kind = 1 << iota
+	KindNumber
+	KindString
+	KindArray
+	KindObject
+	KindNull
+	KindMissing
+	KindFunction
+	KindAny
 )
 
-var typeTagNames = []struct {
-	tag  TypeTag
+var kindNames = []struct {
+	kind Kind
 	name string
 }{
-	{TypeBool, "bool"},
-	{TypeNumber, "number"},
-	{TypeString, "string"},
-	{TypeArray, "array"},
-	{TypeObject, "object"},
-	{TypeNull, "null"},
-	{TypeMissing, "missing"},
-	{TypeFunction, "function"},
-	{TypeAny, "any"},
+	{KindBool, "bool"},
+	{KindNumber, "number"},
+	{KindString, "string"},
+	{KindArray, "array"},
+	{KindObject, "object"},
+	{KindNull, "null"},
+	{KindMissing, "missing"},
+	{KindFunction, "function"},
+	{KindAny, "any"},
 }
 
-// Has reports whether t is one of the types in the set
-func (s TypeSet) Has(t TypeTag) bool {
-	return TypeSet(t)&s != 0
+// Has reports whether the kind includes any of the types in other
+func (k Kind) Has(other Kind) bool {
+	return other&k != 0
 }
 
-// Is reports whether the set is exactly t, with no other possibilities
-func (s TypeSet) Is(t TypeTag) bool {
-	return s == TypeSet(t)
+// Is reports whether the kind is exactly other
+func (k Kind) Is(other Kind) bool {
+	return k == other
 }
 
-// Known reports whether every possibility in the set is statically known
-func (s TypeSet) Known() bool {
-	return !s.Has(TypeAny)
+// Known reports whether every possibility in the kind is statically known
+func (k Kind) Known() bool {
+	return !k.Has(KindAny)
 }
 
-// String renders the set as its member type names joined with "|"
-func (s TypeSet) String() string {
+// String renders the kind as its member type names joined with "|"
+func (k Kind) String() string {
 	var names []string
-	for _, entry := range typeTagNames {
-		if s.Has(entry.tag) {
+	for _, entry := range kindNames {
+		if k.Has(entry.kind) {
 			names = append(names, entry.name)
 		}
 	}
@@ -75,8 +82,13 @@ func (s TypeSet) String() string {
 }
 
 // StaticType returns the result types inferred during compilation
-func (p *Program) StaticType() TypeSet {
-	return p.resultType
+func (p *Program) StaticType() Kind {
+	return p.result.Kind
+}
+
+// Shape returns the result shape inferred during compilation, with any known fields and elements
+func (p *Program) Shape() *Shape {
+	return &p.result
 }
 
 // resolve annotates a copy, keeping the expression reusable across environments
@@ -102,7 +114,11 @@ func annotateType(n *node, scope []typedName, env *Env) error {
 		n.kind = nodeLiteral
 		n.value = value
 	}
-	n.inferred = computeType(n, scope)
+	if n.shape = inferShape(n, scope, env); n.shape != nil {
+		n.inferred = n.shape.kindOrAny()
+	} else {
+		n.inferred = computeType(n, scope)
+	}
 	return checkNode(n)
 }
 
@@ -119,13 +135,18 @@ func annotateChildren(n *node, scope []typedName, env *Env) error {
 		if n.bindingPattern() != nil {
 			return annotateStagePattern(n, scope, env)
 		}
+		elem := stageElement(n)
 		inner := scope[:len(scope):len(scope)]
 		for _, name := range stageNames(n) {
-			unknown := typedName{
+			bound := typedName{
 				name:     name,
-				inferred: TypeSet(TypeAny),
+				inferred: KindAny,
 			}
-			inner = append(inner, unknown)
+			if elem != nil && name == n.valueBinding {
+				bound.inferred = elem.kindOrAny()
+				bound.shape = elem
+			}
+			inner = append(inner, bound)
 		}
 		return annotateType(n.children[1], inner, env)
 
@@ -141,6 +162,7 @@ func annotateChildren(n *node, scope []typedName, env *Env) error {
 		bound := typedName{
 			name:     n.valueBinding,
 			inferred: value.inferred,
+			shape:    value.shape,
 		}
 		return annotateType(n.children[1], append(inner, bound), env)
 	}
@@ -152,7 +174,7 @@ func annotateChildren(n *node, scope []typedName, env *Env) error {
 	return nil
 }
 
-func computeType(n *node, scope []typedName) TypeSet {
+func computeType(n *node, scope []typedName) Kind {
 	switch n.kind {
 	case nodeLiteral:
 		return literalType(n.value)
@@ -161,41 +183,41 @@ func computeType(n *node, scope []typedName) TypeSet {
 		return nameType(n.text, scope)
 
 	case nodeRoot:
-		return TypeSet(TypeAny)
+		return KindAny
 
 	case nodeLet:
 		return n.children[1].inferred
 
 	case nodeAccess, nodeIndex:
 		if n.optional {
-			return TypeSet(TypeAny) | TypeSet(TypeMissing)
+			return KindAny | KindMissing
 		}
-		return TypeSet(TypeAny)
+		return KindAny
 
 	case nodeCall:
 		callee := n.children[0]
 		if fn, ok := callee.value.(*Function); ok && fn.Result != 0 {
-			return TypeSet(fn.Result)
+			return fn.Result
 		}
-		return TypeSet(TypeAny)
+		return KindAny
 
 	case nodeUnary:
 		if n.text == opNot {
-			return TypeSet(TypeBool)
+			return KindBool
 		}
-		return TypeSet(TypeNumber)
+		return KindNumber
 
 	case nodeBinary:
 		return inferBinaryType(n)
 
 	case nodeArray, nodeMap, nodeFilter:
-		return TypeSet(TypeArray)
+		return KindArray
 
 	case nodeObject:
-		return TypeSet(TypeObject)
+		return KindObject
 
 	case nodeAny, nodeAll:
-		return TypeSet(TypeBool)
+		return KindBool
 
 	case nodeReduce:
 		return n.accumulator().children[1].inferred | n.children[1].inferred
@@ -204,48 +226,48 @@ func computeType(n *node, scope []typedName) TypeSet {
 		return inferCaseType(n)
 
 	default:
-		return TypeSet(TypeAny)
+		return KindAny
 	}
 }
 
-func literalType(value any) TypeSet {
+func literalType(value any) Kind {
 	switch value.(type) {
 	case nil:
-		return TypeSet(TypeNull)
+		return KindNull
 
 	case Missing:
-		return TypeSet(TypeMissing)
+		return KindMissing
 
 	case bool:
-		return TypeSet(TypeBool)
+		return KindBool
 
 	case float64, int, json.Number:
-		return TypeSet(TypeNumber)
+		return KindNumber
 
 	case string:
-		return TypeSet(TypeString)
+		return KindString
 
 	case []any:
-		return TypeSet(TypeArray)
+		return KindArray
 
 	case map[string]any:
-		return TypeSet(TypeObject)
+		return KindObject
 
 	case *Function:
-		return TypeSet(TypeFunction)
+		return KindFunction
 
 	default:
-		return TypeSet(TypeAny)
+		return KindAny
 	}
 }
 
-func nameType(name string, scope []typedName) TypeSet {
+func nameType(name string, scope []typedName) Kind {
 	for _, bound := range slices.Backward(scope) {
 		if bound.name == name {
 			return bound.inferred
 		}
 	}
-	return TypeSet(TypeAny)
+	return KindAny
 }
 
 func resolveGlobal(n *node, scope []typedName, env *Env) (any, bool) {
@@ -260,39 +282,39 @@ func resolveGlobal(n *node, scope []typedName, env *Env) (any, bool) {
 	return env.resolve(n.text)
 }
 
-func inferBinaryType(n *node) TypeSet {
+func inferBinaryType(n *node) Kind {
 	switch n.text {
 	case opEq, opNeq, opLt, opLte, opGt, opGte, opIn, opAnd, opOr:
-		return TypeSet(TypeBool)
+		return KindBool
 
 	case opCoalesce:
 		left := n.children[0].inferred
-		if left.Known() && !left.Has(TypeMissing) {
+		if left.Known() && !left.Has(KindMissing) {
 			return left
 		}
-		left &^= TypeSet(TypeMissing)
+		left &^= KindMissing
 		return left | n.children[1].inferred
 
 	case opAdd:
 		left := n.children[0].inferred
 		switch {
-		case left.Is(TypeString):
-			return TypeSet(TypeString)
+		case left.Is(KindString):
+			return KindString
 
-		case left.Is(TypeNumber):
-			return TypeSet(TypeNumber)
+		case left.Is(KindNumber):
+			return KindNumber
 
 		default:
-			return TypeSet(TypeNumber) | TypeSet(TypeString)
+			return KindNumber | KindString
 		}
 
 	default: // opSub, opMul, opDiv, opMod
-		return TypeSet(TypeNumber)
+		return KindNumber
 	}
 }
 
-func inferCaseType(n *node) TypeSet {
-	var result TypeSet
+func inferCaseType(n *node) Kind {
+	var result Kind
 	last := len(n.children) - 1
 	for i := 1; i < last; i += 2 {
 		result |= n.children[i].inferred

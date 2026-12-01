@@ -458,7 +458,7 @@ func TestMissingOnlyShortCircuit(t *testing.T) {
 			calls++
 			return float64(0), nil
 		},
-		Result: argex.TypeNumber,
+		Result: argex.KindNumber,
 	})
 	if !assert.NoError(t, err) {
 		return

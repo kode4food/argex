@@ -2,6 +2,12 @@
 
 Notable changes to Argyll Expressions.
 
+## 0.1.12
+
+- Declare input shapes so compilation checks field access against them
+- Inspect the result's fields and element shape
+- `Kind` replaces `TypeSet` and `TypeTag`
+
 ## 0.1.11
 
 - `argex.Add`, `Sub`, `Mul`, `Div`, and `Mod` expose the decimal arithmetic to Go code

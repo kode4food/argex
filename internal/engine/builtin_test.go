@@ -43,8 +43,8 @@ func TestCustomFunctions(t *testing.T) {
 		Call:     echo,
 		Arity:    1,
 		Variadic: true,
-		Params:   []argex.TypeSet{argex.TypeSet(argex.TypeNumber)},
-		Result:   argex.TypeArray,
+		Params:   []argex.Kind{argex.KindNumber},
+		Result:   argex.KindArray,
 	}
 	ns, err := argex.NewEnv().Bind("echo", fn)
 	if !assert.NoError(t, err) {
@@ -65,7 +65,7 @@ func TestCustomFunctions(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	assert.True(t, program.StaticType().Is(argex.TypeArray))
+	assert.True(t, program.StaticType().Is(argex.KindArray))
 	for _, source := range []string{"echo(true)", "echo(1,true)"} {
 		expr, err := argex.Parse(source)
 		if !assert.NoError(t, err) {

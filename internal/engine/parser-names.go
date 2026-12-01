@@ -28,11 +28,11 @@ func (n *node) bindingNames(names []string) []string {
 	return names
 }
 
-func (n *node) patternType() TypeTag {
+func (n *node) patternType() Kind {
 	if n.kind == nodeArray {
-		return TypeArray
+		return KindArray
 	}
-	return TypeObject
+	return KindObject
 }
 
 func (c nameCollector) collectPattern(pattern *node, bound []string) []string {

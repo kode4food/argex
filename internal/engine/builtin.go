@@ -18,8 +18,8 @@ type Function struct {
 	Call     func(...any) (any, error)
 	Arity    int
 	Variadic bool
-	Params   []TypeSet
-	Result   TypeTag
+	Params   []Kind
+	Result   Kind
 }
 
 const (
@@ -46,137 +46,136 @@ const (
 )
 
 var (
-	numberType     = TypeSet(TypeNumber)
-	stringType     = TypeSet(TypeString)
-	objectType     = TypeSet(TypeObject)
-	arrayType      = TypeSet(TypeArray)
+	numberType     = KindNumber
+	stringType     = KindString
+	objectType     = KindObject
+	arrayType      = KindArray
 	lengthableType = stringType | arrayType | objectType
-	textableType   = stringType | numberType |
-		TypeSet(TypeBool) | TypeSet(TypeNull)
+	textableType   = stringType | numberType | KindBool | KindNull
 )
 
 var builtins = map[string]any{
 	fnLength: &Function{
 		Call:   length,
 		Arity:  1,
-		Params: []TypeSet{lengthableType},
-		Result: TypeNumber,
+		Params: []Kind{lengthableType},
+		Result: KindNumber,
 	},
 	fnAbs: &Function{
 		Call:   absolute,
 		Arity:  1,
-		Params: []TypeSet{numberType},
-		Result: TypeNumber,
+		Params: []Kind{numberType},
+		Result: KindNumber,
 	},
 	fnMin: &Function{
 		Call:     minimum,
 		Arity:    1,
 		Variadic: true,
-		Params:   []TypeSet{numberType},
-		Result:   TypeNumber,
+		Params:   []Kind{numberType},
+		Result:   KindNumber,
 	},
 	fnMax: &Function{
 		Call:     maximum,
 		Arity:    1,
 		Variadic: true,
-		Params:   []TypeSet{numberType},
-		Result:   TypeNumber,
+		Params:   []Kind{numberType},
+		Result:   KindNumber,
 	},
 	fnSum: &Function{
 		Call:   sum,
 		Arity:  1,
-		Params: []TypeSet{arrayType},
-		Result: TypeNumber,
+		Params: []Kind{arrayType},
+		Result: KindNumber,
 	},
 	fnRound: &Function{
 		Call:   round,
 		Arity:  1,
-		Params: []TypeSet{numberType},
-		Result: TypeNumber,
+		Params: []Kind{numberType},
+		Result: KindNumber,
 	},
 	fnFloor: &Function{
 		Call:   floor,
 		Arity:  1,
-		Params: []TypeSet{numberType},
-		Result: TypeNumber,
+		Params: []Kind{numberType},
+		Result: KindNumber,
 	},
 	fnCeil: &Function{
 		Call:   ceil,
 		Arity:  1,
-		Params: []TypeSet{numberType},
-		Result: TypeNumber,
+		Params: []Kind{numberType},
+		Result: KindNumber,
 	},
 	fnNumber: &Function{
 		Call:   toNumber,
 		Arity:  1,
-		Params: []TypeSet{stringType | numberType},
-		Result: TypeNumber,
+		Params: []Kind{stringType | numberType},
+		Result: KindNumber,
 	},
 	fnString: &Function{
 		Call:   toString,
 		Arity:  1,
-		Params: []TypeSet{textableType},
-		Result: TypeString,
+		Params: []Kind{textableType},
+		Result: KindString,
 	},
 	fnStartsWith: &Function{
 		Call:   startsWith,
 		Arity:  2,
-		Params: []TypeSet{stringType, stringType},
-		Result: TypeBool,
+		Params: []Kind{stringType, stringType},
+		Result: KindBool,
 	},
 	fnEndsWith: &Function{
 		Call:   endsWith,
 		Arity:  2,
-		Params: []TypeSet{stringType, stringType},
-		Result: TypeBool,
+		Params: []Kind{stringType, stringType},
+		Result: KindBool,
 	},
 	fnIncludes: &Function{
 		Call:   includes,
 		Arity:  2,
-		Params: []TypeSet{stringType, stringType},
-		Result: TypeBool,
+		Params: []Kind{stringType, stringType},
+		Result: KindBool,
 	},
 	fnLower: &Function{
 		Call:   lower,
 		Arity:  1,
-		Params: []TypeSet{stringType},
-		Result: TypeString,
+		Params: []Kind{stringType},
+		Result: KindString,
 	},
 	fnUpper: &Function{
 		Call:   upper,
 		Arity:  1,
-		Params: []TypeSet{stringType},
-		Result: TypeString,
+		Params: []Kind{stringType},
+		Result: KindString,
 	},
 	fnTrim: &Function{
 		Call:   trim,
 		Arity:  1,
-		Params: []TypeSet{stringType},
-		Result: TypeString,
+		Params: []Kind{stringType},
+		Result: KindString,
 	},
 	fnSplit: &Function{
 		Call:   split,
 		Arity:  2,
-		Params: []TypeSet{stringType, stringType},
-		Result: TypeArray,
+		Params: []Kind{stringType, stringType},
+		Result: KindArray,
 	},
 	fnJoin: &Function{
 		Call:   join,
 		Arity:  2,
-		Params: []TypeSet{arrayType, stringType},
-		Result: TypeString,
+		Params: []Kind{arrayType, stringType},
+		Result: KindString,
 	},
 	fnKeys: &Function{
 		Call:   keys,
 		Arity:  1,
-		Params: []TypeSet{objectType},
-		Result: TypeArray,
+		Params: []Kind{objectType},
+		Result: KindArray,
 	},
 	fnValues: &Function{
 		Call:   values,
 		Arity:  1,
-		Params: []TypeSet{objectType},
-		Result: TypeArray,
+		Params: []Kind{objectType},
+		Result: KindArray,
 	},
 }
 

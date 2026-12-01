@@ -10,8 +10,8 @@ type operand struct {
 }
 
 var (
-	numericSet    = TypeSet(TypeNumber)
-	collectionSet = TypeSet(TypeArray) | TypeSet(TypeObject)
+	numericSet    = KindNumber
+	collectionSet = KindArray | KindObject
 )
 
 func (o operand) String() string {
@@ -29,7 +29,7 @@ func checkNode(n *node) error {
 			role:  "callee",
 		}
 		callee := n.children[0]
-		if err := requireType(callee, TypeSet(TypeFunction), what); err != nil {
+		if err := requireType(callee, KindFunction, what); err != nil {
 			return err
 		}
 		if fn, ok := callee.value.(*Function); ok {
@@ -38,7 +38,7 @@ func checkNode(n *node) error {
 		if callee.kind == nodeLiteral {
 			return operandError(expectFunction)
 		}
-		return checkSpreads(n, TypeArray)
+		return checkSpreads(n, KindArray)
 
 	case nodeUnary:
 		return checkUnary(n)
@@ -47,23 +47,26 @@ func checkNode(n *node) error {
 		return checkBinary(n)
 
 	case nodeAccess:
-		return checkReceiver(n, TypeSet(TypeObject))
+		if err := checkReceiver(n, KindObject); err != nil {
+			return err
+		}
+		return checkField(n, n.text)
 
 	case nodeIndex:
 		return checkIndex(n)
 
 	case nodeArray:
-		return checkSpreads(n, TypeArray)
+		return checkSpreads(n, KindArray)
 
 	case nodeObject:
-		return checkSpreads(n, TypeObject)
+		return checkSpreads(n, KindObject)
 
 	case nodeComputed:
 		what := operand{
 			owner: "computed member",
 			role:  "key",
 		}
-		return requireType(n.children[0], TypeSet(TypeString), what)
+		return requireType(n.children[0], KindString, what)
 
 	case nodeCase:
 		return checkCase(n)
@@ -81,9 +84,9 @@ func checkNode(n *node) error {
 
 // paramType accepts any value when types are undeclared and repeats the last declared type for
 // later arguments
-func paramType(fn *Function, i int) TypeSet {
+func paramType(fn *Function, i int) Kind {
 	if len(fn.Params) == 0 {
-		return ^TypeSet(0)
+		return ^Kind(0)
 	}
 	if i < len(fn.Params) {
 		return fn.Params[i]
@@ -96,7 +99,7 @@ func paramType(fn *Function, i int) TypeSet {
 func checkCallArgs(n *node, fn *Function) error {
 	for i, child := range n.children[1:] {
 		if child.kind == nodeSpread {
-			return checkSpreads(n, TypeArray)
+			return checkSpreads(n, KindArray)
 		}
 		expected := paramType(fn, i)
 		what := operand{
@@ -112,7 +115,7 @@ func checkCallArgs(n *node, fn *Function) error {
 }
 
 // requireType fails when n's known type has no overlap with allowed
-func requireType(n *node, allowed TypeSet, what operand) error {
+func requireType(n *node, allowed Kind, what operand) error {
 	actual := n.inferred
 	if !actual.Known() || actual&allowed != 0 {
 		return nil
@@ -126,7 +129,7 @@ func checkUnary(n *node) error {
 		role:  "operand",
 	}
 	if n.text == opNot {
-		return requireType(n.children[0], TypeSet(TypeBool), what)
+		return requireType(n.children[0], KindBool, what)
 	}
 	return requireType(n.children[0], numericSet, what)
 }
@@ -140,18 +143,18 @@ func checkBinary(n *node) error {
 			owner: n.text,
 			role:  "left operand",
 		}
-		if err := requireType(left, TypeSet(TypeBool), what); err != nil {
+		if err := requireType(left, KindBool, what); err != nil {
 			return err
 		}
 		what.role = "right operand"
-		return requireType(right, TypeSet(TypeBool), what)
+		return requireType(right, KindBool, what)
 
 	case opIn:
 		what := operand{
 			owner: opIn,
 			role:  "right operand",
 		}
-		return requireType(right, TypeSet(TypeArray), what)
+		return requireType(right, KindArray, what)
 
 	case opEq, opNeq, opCoalesce:
 		return nil // structural equality and coalesce accept any type
@@ -183,11 +186,11 @@ func checkStringOrNumber(op string, left, right *node) error {
 		owner: op,
 		role:  "right operand",
 	}
-	if leftType.Is(TypeString) {
-		return requireType(right, TypeSet(TypeString), what)
+	if leftType.Is(KindString) {
+		return requireType(right, KindString, what)
 	}
 	if leftType&numericSet == 0 {
-		allowed := numericSet | TypeSet(TypeString)
+		allowed := numericSet | KindString
 		return fmt.Errorf("%w: %s left operand must be %s, not %s", ErrType, op, allowed, leftType)
 	}
 	return requireType(right, numericSet, what)
@@ -197,16 +200,21 @@ func checkIndex(n *node) error {
 	if err := checkReceiver(n, collectionSet); err != nil {
 		return err
 	}
+	if name, ok := literalKey(n); ok {
+		if err := checkField(n, name); err != nil {
+			return err
+		}
+	}
 	key := n.children[1]
 	what := operand{
 		owner: "index",
 		role:  "key",
 	}
 	switch receiverType := effectiveReceiverType(n); {
-	case receiverType.Is(TypeObject):
-		return requireType(key, TypeSet(TypeString), what)
+	case receiverType.Is(KindObject):
+		return requireType(key, KindString, what)
 
-	case receiverType.Is(TypeArray):
+	case receiverType.Is(KindArray):
 		return requireType(key, numericSet, what)
 
 	default:
@@ -216,21 +224,21 @@ func checkIndex(n *node) error {
 
 // effectiveReceiverType excludes missing for optional access/index, since it short-circuits before
 // the container check
-func effectiveReceiverType(n *node) TypeSet {
+func effectiveReceiverType(n *node) Kind {
 	receiverType := n.children[0].inferred
 	if n.optional {
-		receiverType &^= TypeSet(TypeMissing)
+		receiverType &^= KindMissing
 	}
 	return receiverType
 }
 
 // checkReceiver mirrors accessChild: missing or null receivers fail with ErrMissing, not ErrType
-func checkReceiver(n *node, allowed TypeSet) error {
+func checkReceiver(n *node, allowed Kind) error {
 	receiverType := effectiveReceiverType(n)
 	if !receiverType.Known() || receiverType == 0 {
 		return nil
 	}
-	if receiverType&^(TypeSet(TypeMissing)|TypeSet(TypeNull)) == 0 {
+	if receiverType&^(KindMissing|KindNull) == 0 {
 		return fmt.Errorf("%w: access receiver is always missing or null", ErrMissing)
 	}
 	if receiverType&allowed == 0 {
@@ -239,8 +247,20 @@ func checkReceiver(n *node, allowed TypeSet) error {
 	return nil
 }
 
+// checkField mirrors accessChild: plain access to a field that a closed object lacks always fails
+func checkField(n *node, name string) error {
+	receiver := receiverShape(n, KindObject)
+	if n.optional || receiver == nil || !receiver.Closed {
+		return nil
+	}
+	if _, ok := receiver.Fields[name]; ok {
+		return nil
+	}
+	return fmt.Errorf("%w: field %s is always missing", ErrMissing, name)
+}
+
 // checkSpreads validates spread entries in arrays, objects, and calls
-func checkSpreads(n *node, want TypeTag) error {
+func checkSpreads(n *node, want Kind) error {
 	for _, child := range n.children {
 		if child.kind != nodeSpread {
 			continue
@@ -255,15 +275,13 @@ func checkSpreads(n *node, want TypeTag) error {
 
 // checkContainerSource mirrors vm.go's Concat/Merge: missing and null sources are skipped, so only
 // the remaining types are checked
-func checkContainerSource(n *node, want TypeTag) error {
-	sourceType := n.inferred &^ (TypeSet(TypeMissing) | TypeSet(TypeNull))
+func checkContainerSource(n *node, want Kind) error {
+	sourceType := n.inferred &^ (KindMissing | KindNull)
 	if !sourceType.Known() || sourceType == 0 {
 		return nil
 	}
 	if !sourceType.Has(want) {
-		return fmt.Errorf("%w: spread source must be %s, not %s",
-			ErrType, TypeSet(want), sourceType,
-		)
+		return fmt.Errorf("%w: spread source must be %s, not %s", ErrType, want, sourceType)
 	}
 	return nil
 }
@@ -277,7 +295,7 @@ func checkCase(n *node) error {
 	}
 	for i := 0; i < last; i += 2 {
 		condition := n.children[i]
-		if err := requireType(condition, TypeSet(TypeBool), what); err != nil {
+		if err := requireType(condition, KindBool, what); err != nil {
 			return err
 		}
 	}
@@ -312,5 +330,5 @@ func checkBoolBody(n *node) error {
 		owner: collectionNames[n.kind],
 		role:  "body",
 	}
-	return requireType(n.children[1], TypeSet(TypeBool), what)
+	return requireType(n.children[1], KindBool, what)
 }

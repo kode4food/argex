@@ -12,7 +12,7 @@ type bindPatternArgs struct {
 func (c *compiler) bindPattern(args bindPatternArgs) ([]binding, error) {
 	pattern := args.pattern
 	bound := args.bound
-	want := TypeSet(pattern.patternType())
+	want := pattern.patternType()
 	if !pattern.inferred.Known() || pattern.inferred&^want != 0 {
 		c.emit(isa.Load, isa.Operand(args.valueSlot))
 		c.emit(isa.AssertType, isa.Operand(want))
@@ -44,8 +44,8 @@ func (c *compiler) bindPattern(args bindPatternArgs) ([]binding, error) {
 			c.emit(op, 0)
 		}
 		if target.kind == nodeName &&
-			(!target.inferred.Known() || target.inferred.Has(TypeMissing)) {
-			c.emit(isa.AssertType, isa.Operand(^TypeSet(TypeMissing)))
+			(!target.inferred.Known() || target.inferred.Has(KindMissing)) {
+			c.emit(isa.AssertType, isa.Operand(^KindMissing))
 		}
 		target, err := c.patternDefault(target, bound, args.depth)
 		if err != nil {

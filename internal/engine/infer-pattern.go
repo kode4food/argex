@@ -1,7 +1,7 @@
 package engine
 
 func (n *node) annotatePattern(source *node, scope []typedName, env *Env) error {
-	n.inferred = TypeSet(TypeAny)
+	n.inferred = KindAny
 	if source != nil {
 		n.inferred = source.inferred
 	}
@@ -11,15 +11,15 @@ func (n *node) annotatePattern(source *node, scope []typedName, env *Env) error 
 		if err := annotateType(fallback, scope, env); err != nil {
 			return err
 		}
-		if n.inferred.Is(TypeMissing) {
+		if n.inferred.Is(KindMissing) {
 			source = fallback
 		}
 		target := n.children[0]
 		if err := target.annotatePattern(source, scope, env); err != nil {
 			return err
 		}
-		if !n.inferred.Known() || n.inferred.Has(TypeMissing) {
-			target.inferred = n.inferred&^TypeSet(TypeMissing) |
+		if !n.inferred.Known() || n.inferred.Has(KindMissing) {
+			target.inferred = n.inferred&^KindMissing |
 				fallback.inferred
 		}
 		return nil
@@ -69,7 +69,7 @@ func (n *node) patternMember(field *node, index int) *node {
 // annotateLetPattern expects the let value to be annotated already
 func annotateLetPattern(n *node, scope []typedName, env *Env) error {
 	pattern := n.bindingPattern()
-	if err := checkReceiver(n, TypeSet(pattern.patternType())); err != nil {
+	if err := checkReceiver(n, pattern.patternType()); err != nil {
 		return err
 	}
 	inner := scope[:len(scope):len(scope)]
@@ -84,7 +84,7 @@ func annotateStagePattern(n *node, scope []typedName, env *Env) error {
 	for _, name := range stageOuterNames(n) {
 		bound := typedName{
 			name:     name,
-			inferred: TypeSet(TypeAny),
+			inferred: KindAny,
 		}
 		inner = append(inner, bound)
 	}
@@ -110,7 +110,7 @@ func annotateAccumulator(n *node, scope []typedName, env *Env) error {
 		for _, name := range stageNames(n.children[0]) {
 			bound := typedName{
 				name:     name,
-				inferred: TypeSet(TypeAny),
+				inferred: KindAny,
 			}
 			inner = append(inner, bound)
 		}
@@ -127,7 +127,7 @@ func patternScope(pattern *node, scope []typedName) []typedName {
 	if pattern.kind == nodeName && pattern.text != "" {
 		bound := typedName{
 			name:     pattern.text,
-			inferred: TypeSet(TypeAny),
+			inferred: KindAny,
 		}
 		scope = append(scope, bound)
 	}

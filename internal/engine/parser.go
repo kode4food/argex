@@ -20,7 +20,8 @@ type (
 		children     []*node
 		optional     bool
 		chained      bool
-		inferred     TypeSet
+		inferred     Kind
+		shape        *Shape
 	}
 
 	// nodeKind identifies an AST node's grammar production

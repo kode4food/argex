@@ -88,7 +88,7 @@ func TestPreparationReuse(t *testing.T) {
 				if !assert.NoError(t, err) {
 					return
 				}
-				assert.True(t, program.StaticType().Is(argex.TypeObject))
+				assert.True(t, program.StaticType().Is(argex.KindObject))
 				value, err := program.Eval(nil)
 				assert.NoError(t, err)
 				assert.Equal(t, map[string]any{"result": tc.want}, value)

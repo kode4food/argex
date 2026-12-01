@@ -12,7 +12,7 @@ import (
 
 type envValueCase struct {
 	value any
-	want  argex.TypeTag
+	want  argex.Kind
 }
 
 func TestEnvEmpty(t *testing.T) {
@@ -58,16 +58,16 @@ func TestEnvBindings(t *testing.T) {
 
 func TestEnvValueTypes(t *testing.T) {
 	cases := map[string]envValueCase{
-		"null":     {value: nil, want: argex.TypeNull},
-		"missing":  {value: argex.Missing{}, want: argex.TypeMissing},
-		"boolean":  {value: true, want: argex.TypeBool},
-		"int":      {value: 1, want: argex.TypeNumber},
-		"number":   {value: json.Number("1"), want: argex.TypeNumber},
-		"string":   {value: "a", want: argex.TypeString},
-		"array":    {value: []any{1}, want: argex.TypeArray},
-		"object":   {value: map[string]any{"a": 1}, want: argex.TypeObject},
-		"function": {value: &argex.Function{Call: echo}, want: argex.TypeFunction},
-		"unknown":  {value: int64(1), want: argex.TypeAny},
+		"null":     {value: nil, want: argex.KindNull},
+		"missing":  {value: argex.Missing{}, want: argex.KindMissing},
+		"boolean":  {value: true, want: argex.KindBool},
+		"int":      {value: 1, want: argex.KindNumber},
+		"number":   {value: json.Number("1"), want: argex.KindNumber},
+		"string":   {value: "a", want: argex.KindString},
+		"array":    {value: []any{1}, want: argex.KindArray},
+		"object":   {value: map[string]any{"a": 1}, want: argex.KindObject},
+		"function": {value: &argex.Function{Call: echo}, want: argex.KindFunction},
+		"unknown":  {value: int64(1), want: argex.KindAny},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -174,17 +174,17 @@ func TestEnvResolutionIsolation(t *testing.T) {
 				switch ns {
 				case first:
 					assert.Equal(t, 1, value)
-					assert.True(t, resultType.Is(argex.TypeNumber))
+					assert.True(t, resultType.Is(argex.KindNumber))
 					assert.Empty(t, ns.Names(expr))
 
 				case second:
 					assert.Equal(t, "two", value)
-					assert.True(t, resultType.Is(argex.TypeString))
+					assert.True(t, resultType.Is(argex.KindString))
 					assert.Empty(t, ns.Names(expr))
 
 				default:
 					assert.Equal(t, false, value)
-					assert.True(t, resultType.Is(argex.TypeAny))
+					assert.True(t, resultType.Is(argex.KindAny))
 					assert.Equal(t, []string{"answer"}, ns.Names(expr))
 				}
 			}
