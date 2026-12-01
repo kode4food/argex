@@ -6,6 +6,7 @@ Notable changes to Argyll Expressions.
 
 - Declare input shapes so compilation checks field access against them
 - Inspect the result's fields and element shape
+- Compare shapes with `Shape.Overlaps`
 - `Kind` replaces `TypeSet` and `TypeTag`
 
 ## 0.1.11

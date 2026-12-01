@@ -69,7 +69,7 @@ func (n *node) patternMember(field *node, index int) *node {
 // annotateLetPattern expects the let value to be annotated already
 func annotateLetPattern(n *node, scope []typedName, env *Env) error {
 	pattern := n.bindingPattern()
-	if err := checkReceiver(n, pattern.patternType()); err != nil {
+	if err := checkReceiver(n, pattern.patternKind()); err != nil {
 		return err
 	}
 	inner := scope[:len(scope):len(scope)]

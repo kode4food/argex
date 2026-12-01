@@ -45,136 +45,127 @@ const (
 	fnValues     = "values"
 )
 
-var (
-	numberType     = KindNumber
-	stringType     = KindString
-	objectType     = KindObject
-	arrayType      = KindArray
-	lengthableType = stringType | arrayType | objectType
-	textableType   = stringType | numberType | KindBool | KindNull
-)
-
 var builtins = map[string]any{
 	fnLength: &Function{
 		Call:   length,
 		Arity:  1,
-		Params: []Kind{lengthableType},
+		Params: []Kind{lengthableKind},
 		Result: KindNumber,
 	},
 	fnAbs: &Function{
 		Call:   absolute,
 		Arity:  1,
-		Params: []Kind{numberType},
+		Params: []Kind{KindNumber},
 		Result: KindNumber,
 	},
 	fnMin: &Function{
 		Call:     minimum,
 		Arity:    1,
 		Variadic: true,
-		Params:   []Kind{numberType},
+		Params:   []Kind{KindNumber},
 		Result:   KindNumber,
 	},
 	fnMax: &Function{
 		Call:     maximum,
 		Arity:    1,
 		Variadic: true,
-		Params:   []Kind{numberType},
+		Params:   []Kind{KindNumber},
 		Result:   KindNumber,
 	},
 	fnSum: &Function{
 		Call:   sum,
 		Arity:  1,
-		Params: []Kind{arrayType},
+		Params: []Kind{KindArray},
 		Result: KindNumber,
 	},
 	fnRound: &Function{
 		Call:   round,
 		Arity:  1,
-		Params: []Kind{numberType},
+		Params: []Kind{KindNumber},
 		Result: KindNumber,
 	},
 	fnFloor: &Function{
 		Call:   floor,
 		Arity:  1,
-		Params: []Kind{numberType},
+		Params: []Kind{KindNumber},
 		Result: KindNumber,
 	},
 	fnCeil: &Function{
 		Call:   ceil,
 		Arity:  1,
-		Params: []Kind{numberType},
+		Params: []Kind{KindNumber},
 		Result: KindNumber,
 	},
 	fnNumber: &Function{
 		Call:   toNumber,
 		Arity:  1,
-		Params: []Kind{stringType | numberType},
+		Params: []Kind{KindString | KindNumber},
 		Result: KindNumber,
 	},
 	fnString: &Function{
 		Call:   toString,
 		Arity:  1,
-		Params: []Kind{textableType},
+		Params: []Kind{textableKind},
 		Result: KindString,
 	},
 	fnStartsWith: &Function{
 		Call:   startsWith,
 		Arity:  2,
-		Params: []Kind{stringType, stringType},
+		Params: []Kind{KindString, KindString},
 		Result: KindBool,
 	},
 	fnEndsWith: &Function{
 		Call:   endsWith,
 		Arity:  2,
-		Params: []Kind{stringType, stringType},
+		Params: []Kind{KindString, KindString},
 		Result: KindBool,
 	},
 	fnIncludes: &Function{
 		Call:   includes,
 		Arity:  2,
-		Params: []Kind{stringType, stringType},
+		Params: []Kind{KindString, KindString},
 		Result: KindBool,
 	},
 	fnLower: &Function{
 		Call:   lower,
 		Arity:  1,
-		Params: []Kind{stringType},
+		Params: []Kind{KindString},
 		Result: KindString,
 	},
 	fnUpper: &Function{
 		Call:   upper,
 		Arity:  1,
-		Params: []Kind{stringType},
+		Params: []Kind{KindString},
 		Result: KindString,
 	},
 	fnTrim: &Function{
 		Call:   trim,
 		Arity:  1,
-		Params: []Kind{stringType},
+		Params: []Kind{KindString},
 		Result: KindString,
 	},
 	fnSplit: &Function{
 		Call:   split,
 		Arity:  2,
-		Params: []Kind{stringType, stringType},
+		Params: []Kind{KindString, KindString},
 		Result: KindArray,
 	},
 	fnJoin: &Function{
 		Call:   join,
 		Arity:  2,
-		Params: []Kind{arrayType, stringType},
+		Params: []Kind{KindArray, KindString},
 		Result: KindString,
 	},
 	fnKeys: &Function{
 		Call:   keys,
 		Arity:  1,
-		Params: []Kind{objectType},
+		Params: []Kind{KindObject},
 		Result: KindArray,
 	},
 	fnValues: &Function{
 		Call:   values,
 		Arity:  1,
-		Params: []Kind{objectType},
+		Params: []Kind{KindObject},
 		Result: KindArray,
 	},
 }

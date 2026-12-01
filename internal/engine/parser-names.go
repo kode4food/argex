@@ -28,7 +28,7 @@ func (n *node) bindingNames(names []string) []string {
 	return names
 }
 
-func (n *node) patternType() Kind {
+func (n *node) patternKind() Kind {
 	if n.kind == nodeArray {
 		return KindArray
 	}

@@ -55,6 +55,16 @@ const (
 	expectFunction       = "expected function"
 )
 
+// StaticType returns the result types inferred during compilation
+func (p *Program) StaticType() Kind {
+	return p.result.Kind
+}
+
+// Shape returns the result shape inferred during compilation, with any known fields and elements
+func (p *Program) Shape() *Shape {
+	return &p.result
+}
+
 // Eval runs the program with this as its input. Bare names read the properties of an object and are
 // missing for any other value
 func (p *Program) Eval(this any) (any, error) {
@@ -188,7 +198,7 @@ func (p *Program) Eval(this any) (any, error) {
 			}
 
 		case isa.AssertType:
-			actual := literalType(MEM[SP-1])
+			actual := literalKind(MEM[SP-1])
 			if actual&Kind(op) != 0 {
 				continue
 			}

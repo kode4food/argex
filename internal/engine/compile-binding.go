@@ -12,7 +12,7 @@ type bindPatternArgs struct {
 func (c *compiler) bindPattern(args bindPatternArgs) ([]binding, error) {
 	pattern := args.pattern
 	bound := args.bound
-	want := pattern.patternType()
+	want := pattern.patternKind()
 	if !pattern.inferred.Known() || pattern.inferred&^want != 0 {
 		c.emit(isa.Load, isa.Operand(args.valueSlot))
 		c.emit(isa.AssertType, isa.Operand(want))

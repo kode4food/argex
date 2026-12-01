@@ -170,21 +170,21 @@ func TestEnvResolutionIsolation(t *testing.T) {
 				}
 				value, err := program.Eval(map[string]any{"answer": false})
 				assert.NoError(t, err)
-				resultType := program.StaticType()
+				resultKind := program.StaticType()
 				switch ns {
 				case first:
 					assert.Equal(t, 1, value)
-					assert.True(t, resultType.Is(argex.KindNumber))
+					assert.True(t, resultKind.Is(argex.KindNumber))
 					assert.Empty(t, ns.Names(expr))
 
 				case second:
 					assert.Equal(t, "two", value)
-					assert.True(t, resultType.Is(argex.KindString))
+					assert.True(t, resultKind.Is(argex.KindString))
 					assert.Empty(t, ns.Names(expr))
 
 				default:
 					assert.Equal(t, false, value)
-					assert.True(t, resultType.Is(argex.KindAny))
+					assert.True(t, resultKind.Is(argex.KindAny))
 					assert.Equal(t, []string{"answer"}, ns.Names(expr))
 				}
 			}

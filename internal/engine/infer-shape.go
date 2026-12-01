@@ -2,17 +2,6 @@ package engine
 
 import "slices"
 
-// absentKind holds the receiver types that fail access before any lookup
-const absentKind = KindMissing | KindNull
-
-// kindOrAny treats a zero Kind as unknown
-func (s *Shape) kindOrAny() Kind {
-	if s.Kind == 0 {
-		return KindAny
-	}
-	return s.Kind
-}
-
 // inferShape types declared inputs and the fields and elements they lead to. Literals keep their
 // kind alone, so their access errors stay evaluation errors. Other nodes return nil
 func inferShape(n *node, scope []typedName, env *Env) *Shape {
@@ -143,6 +132,9 @@ func mapShape(n *node) *Shape {
 // memberShape types a present member. Plain access fails on an absent member, so it drops missing,
 // and optional access adds it
 func memberShape(member *Shape, optional bool) *Shape {
+	if member == nil {
+		return nil
+	}
 	kind := member.kindOrAny() &^ KindMissing
 	if optional {
 		kind |= KindMissing

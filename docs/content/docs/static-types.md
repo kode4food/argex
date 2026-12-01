@@ -71,6 +71,8 @@ shape.Fields["total"].Kind     // number
 shape.Fields["skus"].Elem.Kind // string
 ```
 
+`shape.Overlaps(other)` reports whether a value can fit both shapes, which lets a caller compare a result shape with the shape it expects. Arrays overlap when their element shapes overlap. Objects overlap when their shared fields overlap and each side's other fields fit: an open object takes any field, and a closed one takes a field that may be absent. Recursive shapes compare safely.
+
 ## Type Errors
 
 `Compile` rejects known type errors such as `length(-1)` and `true + 1`, even in unused branches. Input-dependent types are checked during evaluation.

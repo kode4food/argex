@@ -9,11 +9,6 @@ type operand struct {
 	index int // 1-based argument position, or 0 for other operands
 }
 
-var (
-	numericSet    = KindNumber
-	collectionSet = KindArray | KindObject
-)
-
 func (o operand) String() string {
 	if o.index > 0 {
 		return fmt.Sprintf("%s %s %d", o.owner, o.role, o.index)
@@ -29,7 +24,7 @@ func checkNode(n *node) error {
 			role:  "callee",
 		}
 		callee := n.children[0]
-		if err := requireType(callee, KindFunction, what); err != nil {
+		if err := requireKind(callee, KindFunction, what); err != nil {
 			return err
 		}
 		if fn, ok := callee.value.(*Function); ok {
@@ -66,7 +61,7 @@ func checkNode(n *node) error {
 			owner: "computed member",
 			role:  "key",
 		}
-		return requireType(n.children[0], KindString, what)
+		return requireKind(n.children[0], KindString, what)
 
 	case nodeCase:
 		return checkCase(n)
@@ -82,9 +77,9 @@ func checkNode(n *node) error {
 	return nil
 }
 
-// paramType accepts any value when types are undeclared and repeats the last declared type for
+// paramKind accepts any value when kinds are undeclared and repeats the last declared kind for
 // later arguments
-func paramType(fn *Function, i int) Kind {
+func paramKind(fn *Function, i int) Kind {
 	if len(fn.Params) == 0 {
 		return ^Kind(0)
 	}
@@ -101,21 +96,21 @@ func checkCallArgs(n *node, fn *Function) error {
 		if child.kind == nodeSpread {
 			return checkSpreads(n, KindArray)
 		}
-		expected := paramType(fn, i)
+		expected := paramKind(fn, i)
 		what := operand{
 			owner: n.children[0].text,
 			role:  "argument",
 			index: i + 1,
 		}
-		if err := requireType(child, expected, what); err != nil {
+		if err := requireKind(child, expected, what); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// requireType fails when n's known type has no overlap with allowed
-func requireType(n *node, allowed Kind, what operand) error {
+// requireKind fails when n's known kind has no overlap with allowed
+func requireKind(n *node, allowed Kind, what operand) error {
 	actual := n.inferred
 	if !actual.Known() || actual&allowed != 0 {
 		return nil
@@ -129,9 +124,9 @@ func checkUnary(n *node) error {
 		role:  "operand",
 	}
 	if n.text == opNot {
-		return requireType(n.children[0], KindBool, what)
+		return requireKind(n.children[0], KindBool, what)
 	}
-	return requireType(n.children[0], numericSet, what)
+	return requireKind(n.children[0], KindNumber, what)
 }
 
 func checkBinary(n *node) error {
@@ -143,18 +138,18 @@ func checkBinary(n *node) error {
 			owner: n.text,
 			role:  "left operand",
 		}
-		if err := requireType(left, KindBool, what); err != nil {
+		if err := requireKind(left, KindBool, what); err != nil {
 			return err
 		}
 		what.role = "right operand"
-		return requireType(right, KindBool, what)
+		return requireKind(right, KindBool, what)
 
 	case opIn:
 		what := operand{
 			owner: opIn,
 			role:  "right operand",
 		}
-		return requireType(right, KindArray, what)
+		return requireKind(right, KindArray, what)
 
 	case opEq, opNeq, opCoalesce:
 		return nil // structural equality and coalesce accept any type
@@ -164,11 +159,11 @@ func checkBinary(n *node) error {
 			owner: n.text,
 			role:  "left operand",
 		}
-		if err := requireType(left, numericSet, what); err != nil {
+		if err := requireKind(left, KindNumber, what); err != nil {
 			return err
 		}
 		what.role = "right operand"
-		return requireType(right, numericSet, what)
+		return requireKind(right, KindNumber, what)
 
 	default: // opAdd, opLt, opLte, opGt, opGte
 		return checkStringOrNumber(n.text, left, right)
@@ -178,26 +173,26 @@ func checkBinary(n *node) error {
 // checkStringOrNumber mirrors vm.go's Add/Lt/Lte/Gt/Gte. A string left operand requires a string
 // right operand. Anything else runs both through number()
 func checkStringOrNumber(op string, left, right *node) error {
-	leftType := left.inferred
-	if !leftType.Known() {
+	leftKind := left.inferred
+	if !leftKind.Known() {
 		return nil
 	}
 	what := operand{
 		owner: op,
 		role:  "right operand",
 	}
-	if leftType.Is(KindString) {
-		return requireType(right, KindString, what)
+	if leftKind.Is(KindString) {
+		return requireKind(right, KindString, what)
 	}
-	if leftType&numericSet == 0 {
-		allowed := numericSet | KindString
-		return fmt.Errorf("%w: %s left operand must be %s, not %s", ErrType, op, allowed, leftType)
+	if leftKind&KindNumber == 0 {
+		allowed := KindNumber | KindString
+		return fmt.Errorf("%w: %s left operand must be %s, not %s", ErrType, op, allowed, leftKind)
 	}
-	return requireType(right, numericSet, what)
+	return requireKind(right, KindNumber, what)
 }
 
 func checkIndex(n *node) error {
-	if err := checkReceiver(n, collectionSet); err != nil {
+	if err := checkReceiver(n, collectionKind); err != nil {
 		return err
 	}
 	if name, ok := literalKey(n); ok {
@@ -210,39 +205,39 @@ func checkIndex(n *node) error {
 		owner: "index",
 		role:  "key",
 	}
-	switch receiverType := effectiveReceiverType(n); {
-	case receiverType.Is(KindObject):
-		return requireType(key, KindString, what)
+	switch receiverKind := effectiveReceiverKind(n); {
+	case receiverKind.Is(KindObject):
+		return requireKind(key, KindString, what)
 
-	case receiverType.Is(KindArray):
-		return requireType(key, numericSet, what)
+	case receiverKind.Is(KindArray):
+		return requireKind(key, KindNumber, what)
 
 	default:
 		return nil
 	}
 }
 
-// effectiveReceiverType excludes missing for optional access/index, since it short-circuits before
+// effectiveReceiverKind excludes missing for optional access/index, since it short-circuits before
 // the container check
-func effectiveReceiverType(n *node) Kind {
-	receiverType := n.children[0].inferred
+func effectiveReceiverKind(n *node) Kind {
+	receiverKind := n.children[0].inferred
 	if n.optional {
-		receiverType &^= KindMissing
+		receiverKind &^= KindMissing
 	}
-	return receiverType
+	return receiverKind
 }
 
 // checkReceiver mirrors accessChild: missing or null receivers fail with ErrMissing, not ErrType
 func checkReceiver(n *node, allowed Kind) error {
-	receiverType := effectiveReceiverType(n)
-	if !receiverType.Known() || receiverType == 0 {
+	receiverKind := effectiveReceiverKind(n)
+	if !receiverKind.Known() || receiverKind == 0 {
 		return nil
 	}
-	if receiverType&^(KindMissing|KindNull) == 0 {
+	if receiverKind&^(KindMissing|KindNull) == 0 {
 		return fmt.Errorf("%w: access receiver is always missing or null", ErrMissing)
 	}
-	if receiverType&allowed == 0 {
-		return fmt.Errorf("%w: access receiver must be %s, not %s", ErrType, allowed, receiverType)
+	if receiverKind&allowed == 0 {
+		return fmt.Errorf("%w: access receiver must be %s, not %s", ErrType, allowed, receiverKind)
 	}
 	return nil
 }
@@ -276,12 +271,12 @@ func checkSpreads(n *node, want Kind) error {
 // checkContainerSource mirrors vm.go's Concat/Merge: missing and null sources are skipped, so only
 // the remaining types are checked
 func checkContainerSource(n *node, want Kind) error {
-	sourceType := n.inferred &^ (KindMissing | KindNull)
-	if !sourceType.Known() || sourceType == 0 {
+	sourceKind := n.inferred &^ (KindMissing | KindNull)
+	if !sourceKind.Known() || sourceKind == 0 {
 		return nil
 	}
-	if !sourceType.Has(want) {
-		return fmt.Errorf("%w: spread source must be %s, not %s", ErrType, want, sourceType)
+	if !sourceKind.Has(want) {
+		return fmt.Errorf("%w: spread source must be %s, not %s", ErrType, want, sourceKind)
 	}
 	return nil
 }
@@ -295,7 +290,7 @@ func checkCase(n *node) error {
 	}
 	for i := 0; i < last; i += 2 {
 		condition := n.children[i]
-		if err := requireType(condition, KindBool, what); err != nil {
+		if err := requireKind(condition, KindBool, what); err != nil {
 			return err
 		}
 	}
@@ -316,7 +311,7 @@ func checkMatch(n *node) error {
 	}
 	for i := 0; i < len(arms)-1; i += 2 {
 		value := arms[i].children[1]
-		if err := requireType(value, subject, what); err != nil {
+		if err := requireKind(value, subject, what); err != nil {
 			return err
 		}
 	}
@@ -330,5 +325,5 @@ func checkBoolBody(n *node) error {
 		owner: collectionNames[n.kind],
 		role:  "body",
 	}
-	return requireType(n.children[1], KindBool, what)
+	return requireKind(n.children[1], KindBool, what)
 }
