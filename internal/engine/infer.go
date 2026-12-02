@@ -6,21 +6,36 @@ import (
 	"slices"
 )
 
-// typedName is a let or stage binding visible to the node being annotated
-type typedName struct {
-	name     string
-	inferred Kind
-	shape    *Shape
-}
+type (
+	// inference is one annotation's state: the environment's globals and what the expression needs
+	// from its input
+	inference struct {
+		env   *Env
+		input *inputNeed
+	}
 
-// resolve annotates a copy, keeping the expression reusable across environments
-func (e *Expression) resolve(env *Env) (*node, error) {
+	// typedName is a let or stage binding visible to the node being annotated, and the part of the
+	// input it reads, if any
+	typedName struct {
+		name     string
+		inferred Kind
+		source   *inputNeed
+	}
+)
+
+// resolve annotates a copy, keeping the expression reusable across environments, and records what
+// the expression needs from its input in input
+func (e *Expression) resolve(env *Env, input *inputNeed) (*node, error) {
 	if env == nil {
 		return nil, fmt.Errorf("%w: no environment", ErrFunction)
 	}
 	root := e.root.clone()
 	lowerNode(root)
-	if err := annotateType(root, nil, env); err != nil {
+	inf := inference{
+		env:   env,
+		input: input,
+	}
+	if err := annotateType(root, nil, inf); err != nil {
 		return nil, err
 	}
 	return root, nil
@@ -28,34 +43,31 @@ func (e *Expression) resolve(env *Env) (*node, error) {
 
 // annotateType resolves globals, infers each node's type bottom-up, and rejects any operand whose
 // known type can never succeed
-func annotateType(n *node, scope []typedName, env *Env) error {
-	if err := annotateChildren(n, scope, env); err != nil {
+func annotateType(n *node, scope []typedName, inf inference) error {
+	if err := annotateChildren(n, scope, inf); err != nil {
 		return err
 	}
-	if value, ok := resolveGlobal(n, scope, env); ok {
+	if value, ok := resolveGlobal(n, scope, inf); ok {
 		n.kind = nodeLiteral
 		n.value = value
 	}
-	if n.shape = inferShape(n, scope, env); n.shape != nil {
-		n.inferred = n.shape.kindOrAny()
-	} else {
-		n.inferred = computeKind(n, scope)
-	}
+	n.source = inputSource(n, scope, inf)
+	n.inferred = computeKind(n, scope)
 	return checkNode(n)
 }
 
 // annotateChildren scopes bindings as nameCollector.collect does
-func annotateChildren(n *node, scope []typedName, env *Env) error {
+func annotateChildren(n *node, scope []typedName, inf inference) error {
 	switch n.kind {
 	case nodeMap, nodeFilter, nodeAny, nodeAll, nodeReduce:
-		if err := annotateType(n.children[0], scope, env); err != nil {
+		if err := annotateType(n.children[0], scope, inf); err != nil {
 			return err
 		}
-		if err := annotateAccumulator(n, scope, env); err != nil {
+		if err := annotateAccumulator(n, scope, inf); err != nil {
 			return err
 		}
 		if n.bindingPattern() != nil {
-			return annotateStagePattern(n, scope, env)
+			return annotateStagePattern(n, scope, inf)
 		}
 		elem := stageElement(n)
 		inner := scope[:len(scope):len(scope)]
@@ -64,32 +76,31 @@ func annotateChildren(n *node, scope []typedName, env *Env) error {
 				name:     name,
 				inferred: KindAny,
 			}
-			if elem != nil && name == n.valueBinding {
-				bound.inferred = elem.kindOrAny()
-				bound.shape = elem
+			if name == n.valueBinding {
+				bound.source = elem
 			}
 			inner = append(inner, bound)
 		}
-		return annotateType(n.children[1], inner, env)
+		return annotateType(n.children[1], inner, inf)
 
 	case nodeLet:
 		value := n.children[0]
-		if err := annotateType(value, scope, env); err != nil {
+		if err := annotateType(value, scope, inf); err != nil {
 			return err
 		}
 		if n.bindingPattern() != nil {
-			return annotateLetPattern(n, scope, env)
+			return annotateLetPattern(n, scope, inf)
 		}
 		inner := scope[:len(scope):len(scope)]
 		bound := typedName{
 			name:     n.valueBinding,
 			inferred: value.inferred,
-			shape:    value.shape,
+			source:   value.source,
 		}
-		return annotateType(n.children[1], append(inner, bound), env)
+		return annotateType(n.children[1], append(inner, bound), inf)
 	}
 	for _, child := range n.children {
-		if err := annotateType(child, scope, env); err != nil {
+		if err := annotateType(child, scope, inf); err != nil {
 			return err
 		}
 	}
@@ -192,7 +203,7 @@ func nameKind(name string, scope []typedName) Kind {
 	return KindAny
 }
 
-func resolveGlobal(n *node, scope []typedName, env *Env) (any, bool) {
+func resolveGlobal(n *node, scope []typedName, inf inference) (any, bool) {
 	if n.kind != nodeName {
 		return nil, false
 	}
@@ -201,7 +212,7 @@ func resolveGlobal(n *node, scope []typedName, env *Env) (any, bool) {
 			return nil, false
 		}
 	}
-	return env.resolve(n.text)
+	return inf.env.resolve(n.text)
 }
 
 func binaryKind(n *node) Kind {

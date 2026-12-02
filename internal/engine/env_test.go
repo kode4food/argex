@@ -83,7 +83,7 @@ func TestEnvValueTypes(t *testing.T) {
 			if !assert.NoError(t, err) {
 				return
 			}
-			assert.True(t, program.StaticType().Is(tc.want))
+			assert.True(t, program.Output().Kind.Is(tc.want))
 			value, err := program.Eval(nil)
 			assert.NoError(t, err)
 			assert.Equal(t, tc.value, value)
@@ -170,7 +170,7 @@ func TestEnvResolutionIsolation(t *testing.T) {
 				}
 				value, err := program.Eval(map[string]any{"answer": false})
 				assert.NoError(t, err)
-				resultKind := program.StaticType()
+				resultKind := program.Output().Kind
 				switch ns {
 				case first:
 					assert.Equal(t, 1, value)

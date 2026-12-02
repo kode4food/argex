@@ -42,10 +42,7 @@ func checkNode(n *node) error {
 		return checkBinary(n)
 
 	case nodeAccess:
-		if err := checkReceiver(n, KindObject); err != nil {
-			return err
-		}
-		return checkField(n, n.text)
+		return checkReceiver(n, KindObject)
 
 	case nodeIndex:
 		return checkIndex(n)
@@ -109,8 +106,10 @@ func checkCallArgs(n *node, fn *Function) error {
 	return nil
 }
 
-// requireKind fails when n's known kind has no overlap with allowed
+// requireKind fails when n's known kind shares nothing with allowed, and records allowed as what n
+// needs from the input it reads
 func requireKind(n *node, allowed Kind, what operand) error {
+	n.source.require(allowed)
 	actual := n.inferred
 	if !actual.Known() || actual&allowed != 0 {
 		return nil
@@ -175,6 +174,7 @@ func checkBinary(n *node) error {
 func checkStringOrNumber(op string, left, right *node) error {
 	leftKind := left.inferred
 	if !leftKind.Known() {
+		requireStringOrNumber(left, right)
 		return nil
 	}
 	what := operand{
@@ -191,14 +191,20 @@ func checkStringOrNumber(op string, left, right *node) error {
 	return requireKind(right, KindNumber, what)
 }
 
+// requireStringOrNumber records what an unknown left operand needs: a string or a number, matching
+// the right operand when its kind is known, and a right operand of either kind
+func requireStringOrNumber(left, right *node) {
+	allowed := KindNumber | KindString
+	if rightKind := right.inferred; rightKind.Known() && rightKind&allowed != 0 {
+		allowed &= rightKind
+	}
+	left.source.require(allowed)
+	right.source.require(KindNumber | KindString)
+}
+
 func checkIndex(n *node) error {
 	if err := checkReceiver(n, collectionKind); err != nil {
 		return err
-	}
-	if name, ok := literalKey(n); ok {
-		if err := checkField(n, name); err != nil {
-			return err
-		}
 	}
 	key := n.children[1]
 	what := operand{
@@ -227,8 +233,14 @@ func effectiveReceiverKind(n *node) Kind {
 	return receiverKind
 }
 
-// checkReceiver mirrors accessChild: missing or null receivers fail with ErrMissing, not ErrType
+// checkReceiver mirrors accessChild: missing or null receivers fail with ErrMissing, not ErrType.
+// Optional access also takes a missing receiver
 func checkReceiver(n *node, allowed Kind) error {
+	needed := allowed
+	if n.optional {
+		needed |= KindMissing
+	}
+	n.children[0].source.require(needed)
 	receiverKind := effectiveReceiverKind(n)
 	if !receiverKind.Known() || receiverKind == 0 {
 		return nil
@@ -240,18 +252,6 @@ func checkReceiver(n *node, allowed Kind) error {
 		return fmt.Errorf("%w: access receiver must be %s, not %s", ErrType, allowed, receiverKind)
 	}
 	return nil
-}
-
-// checkField mirrors accessChild: plain access to a field that a closed object lacks always fails
-func checkField(n *node, name string) error {
-	receiver := receiverShape(n, KindObject)
-	if n.optional || receiver == nil || !receiver.Closed {
-		return nil
-	}
-	if _, ok := receiver.Fields[name]; ok {
-		return nil
-	}
-	return fmt.Errorf("%w: field %s is always missing", ErrMissing, name)
 }
 
 // checkSpreads validates spread entries in arrays, objects, and calls
@@ -271,6 +271,7 @@ func checkSpreads(n *node, want Kind) error {
 // checkContainerSource mirrors vm.go's Concat/Merge: missing and null sources are skipped, so only
 // the remaining types are checked
 func checkContainerSource(n *node, want Kind) error {
+	n.source.require(want | absentKind)
 	sourceKind := n.inferred &^ (KindMissing | KindNull)
 	if !sourceKind.Known() || sourceKind == 0 {
 		return nil

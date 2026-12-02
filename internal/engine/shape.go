@@ -12,9 +12,9 @@ type (
 		Elem   *Shape            // Array element shape, when known
 	}
 
-	// overlapCheck holds the shape pairs under comparison, so a recursive shape that meets itself
-	// counts as overlapping
-	overlapCheck struct {
+	// satisfyCheck holds the shape pairs under comparison, so a recursive shape that meets itself
+	// counts as satisfied
+	satisfyCheck struct {
 		pending []shapePair
 	}
 
@@ -24,11 +24,12 @@ type (
 	}
 )
 
-// Overlaps reports whether a value can fit both shapes. Arrays overlap when their element shapes
-// overlap, and objects overlap when their shared fields overlap and each side's other fields fit
-func (s *Shape) Overlaps(other *Shape) bool {
-	var c overlapCheck
-	return c.overlaps(s, other)
+// Satisfies reports whether a value can fit both shapes, such as an expression's input shape and
+// the shape of the input it receives. Arrays need element shapes that satisfy each other, and
+// objects need shared fields that satisfy each other and other fields that each side admits
+func (s *Shape) Satisfies(other *Shape) bool {
+	var c satisfyCheck
+	return c.satisfies(s, other)
 }
 
 // kindOrAny treats a nil Shape and a zero Kind as unknown
@@ -39,7 +40,7 @@ func (s *Shape) kindOrAny() Kind {
 	return s.Kind
 }
 
-func (c *overlapCheck) overlaps(left, right *Shape) bool {
+func (c *satisfyCheck) satisfies(left, right *Shape) bool {
 	leftKind := left.kindOrAny()
 	rightKind := right.kindOrAny()
 	if !leftKind.Known() || !rightKind.Known() {
@@ -60,15 +61,15 @@ func (c *overlapCheck) overlaps(left, right *Shape) bool {
 		return true
 	}
 	c.pending = append(c.pending, pair)
-	res := common.Has(KindObject) && c.fieldsOverlap(left, right) ||
-		common.Has(KindArray) && c.overlaps(left.Elem, right.Elem)
+	res := common.Has(KindObject) && c.fieldsSatisfy(left, right) ||
+		common.Has(KindArray) && c.satisfies(left.Elem, right.Elem)
 	c.pending = c.pending[:len(c.pending)-1]
 	return res
 }
 
-func (c *overlapCheck) fieldsOverlap(left, right *Shape) bool {
+func (c *satisfyCheck) fieldsSatisfy(left, right *Shape) bool {
 	for name, field := range left.Fields {
-		if other, ok := right.Fields[name]; ok && !c.overlaps(field, other) {
+		if other, ok := right.Fields[name]; ok && !c.satisfies(field, other) {
 			return false
 		}
 	}

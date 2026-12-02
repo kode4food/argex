@@ -8,7 +8,7 @@ import (
 	"github.com/kode4food/argex"
 )
 
-func TestStaticType(t *testing.T) {
+func TestOutputKind(t *testing.T) {
 	cases := map[string]struct {
 		src  string
 		want string
@@ -128,12 +128,12 @@ func TestStaticType(t *testing.T) {
 			if !assert.NoError(t, err) {
 				return
 			}
-			assert.Equal(t, tc.want, program.StaticType().String())
+			assert.Equal(t, tc.want, program.Output().Kind.String())
 		})
 	}
 }
 
-func TestStaticTypeKnown(t *testing.T) {
+func TestOutputKindKnown(t *testing.T) {
 	expr, err := argex.Parse(`str == "hello"`)
 	if !assert.NoError(t, err) {
 		return
@@ -142,7 +142,7 @@ func TestStaticTypeKnown(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	result := program.StaticType()
+	result := program.Output().Kind
 	assert.True(t, result.Known())
 	assert.True(t, result.Is(argex.KindBool))
 
@@ -154,10 +154,10 @@ func TestStaticTypeKnown(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	assert.False(t, program.StaticType().Known())
+	assert.False(t, program.Output().Kind.Known())
 }
 
-func TestStaticTypeEnv(t *testing.T) {
+func TestOutputKindEnv(t *testing.T) {
 	ns := argex.NewEnv()
 	ns, err := ns.Bind("limit", 10.0)
 	if !assert.NoError(t, err) {
@@ -171,7 +171,7 @@ func TestStaticTypeEnv(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	assert.True(t, program.StaticType().Is(argex.KindNumber))
+	assert.True(t, program.Output().Kind.Is(argex.KindNumber))
 	expr, err = argex.Parse(`limit + "x"`)
 	if !assert.NoError(t, err) {
 		return
@@ -269,7 +269,7 @@ func TestCompileAllowsSuccessfulOperands(t *testing.T) {
 	}
 }
 
-func TestStaticTypeDoesNotEvaluate(t *testing.T) {
+func TestOutputKindDoesNotEvaluate(t *testing.T) {
 	calls := 0
 	fn := &argex.Function{
 		Call: func(...any) (any, error) {
@@ -290,13 +290,13 @@ func TestStaticTypeDoesNotEvaluate(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	assert.True(t, program.StaticType().Is(argex.KindNumber))
+	assert.True(t, program.Output().Kind.Is(argex.KindNumber))
 	assert.Zero(t, calls)
 	value, err := program.Eval(nil)
 	assert.NoError(t, err)
 	assert.Equal(t, float64(42), value)
 	assert.Equal(t, 1, calls)
-	assert.True(t, program.StaticType().Is(argex.KindNumber))
+	assert.True(t, program.Output().Kind.Is(argex.KindNumber))
 	assert.Equal(t, 1, calls)
 }
 

@@ -38,7 +38,8 @@ func (e *Env) Compile(expr *Expression) (*Program, error) {
 	if expr == nil || expr.root == nil {
 		return nil, fmt.Errorf("%w: empty expression", ErrSyntax)
 	}
-	root, err := expr.resolve(e)
+	need := &inputNeed{}
+	root, err := expr.resolve(e, need)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +50,8 @@ func (e *Env) Compile(expr *Expression) (*Program, error) {
 			code:       make(isa.Instructions, 0, size+size/2),
 			constants:  make([]any, 0, size/2),
 			localCount: rootSlot + 1,
-			result:     rootResult(root),
+			input:      need.shape(),
+			output:     rootResult(root),
 		},
 		nextSlot: rootSlot + 1,
 	}

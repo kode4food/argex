@@ -5,6 +5,7 @@ import "strings"
 // Kind is the union of every runtime type an expression might evaluate to
 type Kind uint16
 
+// Each Kind constant is one runtime type, and KindAny marks a type known only at evaluation
 const (
 	KindBool Kind = 1 << iota
 	KindNumber
@@ -23,6 +24,9 @@ const (
 
 	// collectionKind holds the types with members
 	collectionKind = KindArray | KindObject
+
+	// presentKind holds every value a present member can have
+	presentKind = KindBool | KindNumber | KindString | collectionKind | KindNull | KindFunction
 
 	lengthableKind = KindString | collectionKind
 	textableKind   = KindString | KindNumber | KindBool | KindNull

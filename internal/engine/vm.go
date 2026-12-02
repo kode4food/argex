@@ -16,7 +16,8 @@ type (
 		iterations []iterationSpec
 		stackSize  int
 		localCount int
-		result     Shape
+		input      Shape
+		output     Shape
 	}
 
 	iterationSpec struct {
@@ -55,14 +56,17 @@ const (
 	expectFunction       = "expected function"
 )
 
-// StaticType returns the result types inferred during compilation
-func (p *Program) StaticType() Kind {
-	return p.result.Kind
+// Input returns the shape of input the program needs, inferred from how it reads this and bare
+// names. Bare names are fields of an object input. An input that satisfies the shape lets the
+// program succeed for some value
+func (p *Program) Input() *Shape {
+	return &p.input
 }
 
-// Shape returns the result shape inferred during compilation, with any known fields and elements
-func (p *Program) Shape() *Shape {
-	return &p.result
+// Output returns the shape of the program's result, inferred during compilation, with any known
+// fields and elements
+func (p *Program) Output() *Shape {
+	return &p.output
 }
 
 // Eval runs the program with this as its input. Bare names read the properties of an object and are

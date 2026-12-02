@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,166 +9,183 @@ import (
 	"github.com/kode4food/argex"
 )
 
-func TestDeclaredInputKinds(t *testing.T) {
+func TestProgramInput(t *testing.T) {
 	cases := map[string]struct {
 		src  string
+		path string
 		want string
 	}{
-		"declared field":         {src: `order.total`, want: "number"},
-		"plain access drops":     {src: `order.note`, want: "string"},
-		"optional access adds":   {src: `order?.note`, want: "string|missing"},
-		"element field":          {src: `order.items[0].sku`, want: "string"},
-		"dynamic array index":    {src: `order.items[i]`, want: "object"},
-		"optional element field": {src: `order.items?.[0]?.sku`, want: "string|missing"},
-		"literal key":            {src: `order["total"]`, want: "number"},
-		"dynamic key":            {src: `order[key]`, want: "any"},
-		"through this":           {src: `this.order.total`, want: "number"},
-		"open object field":      {src: `order.meta.x`, want: "any"},
-		"closed optional absent": {src: `order?.extra`, want: "missing"},
-		"let carries shape":      {src: `let o = order: o.total`, want: "number"},
-		"stage element binding":  {src: `order.items | any i: i.sku == "a"`, want: "bool"},
-		"local hides declared":   {src: `let order = 1: order`, want: "number"},
-		"undeclared is any":      {src: `other.x`, want: "any"},
+		"compared field":     {src: `order.total > 1`, path: "order.total", want: "number"},
+		"accessed receiver":  {src: `order.total > 1`, path: "order", want: "object"},
+		"bare names":         {src: `order.total > 1`, path: "", want: "object"},
+		"optional receiver":  {src: `order?.note == "x"`, path: "order", want: "object|missing"},
+		"optional member":    {src: `order?.note == "x"`, path: "order.note", want: "any"},
+		"present member":     {src: `order.note == "x"`, path: "order.note.", want: "present"},
+		"stage receiver":     {src: `items | any i: i.ok`, path: "items", want: "array|object"},
+		"stage element":      {src: `items | any i: i.ok`, path: "items[].ok", want: "bool"},
+		"let binding":        {src: `let o = a: o.total + 1`, path: "a.total", want: "number"},
+		"string concatenate": {src: `name + "x"`, path: "name", want: "string"},
+		"negation":           {src: `-count`, path: "count", want: "number"},
+		"element read":       {src: `list[0] > 1`, path: "list[]", want: "number"},
+		"index receiver":     {src: `list[0] > 1`, path: "list", want: "array|object"},
+		"literal key":        {src: `order["total"] > 1`, path: "order.total", want: "number"},
+		"through this":       {src: `this.total > 1`, path: "total", want: "number"},
+		"spread source":      {src: `{...extra}`, path: "extra", want: "object|null|missing"},
+		"function argument":  {src: `length(value)`, path: "value", want: "string|array|object"},
+		"conflicting uses":   {src: `case { f: x + 1, x && true }`, path: "x", want: "bool|number"},
+		"local binding":      {src: `let x = 1: x + 1`, path: "x", want: "absent"},
+		"global binding":     {src: `length`, path: "length", want: "absent"},
 	}
-	env := declaredEnv(t)
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			program, err := compileWith(t, env, tc.src)
+			program, err := compile(t, tc.src)
 			if !assert.NoError(t, err) {
 				return
 			}
-			assert.Equal(t, tc.want, program.StaticType().String())
+			assert.Equal(t, tc.want, describeAt(program.Input(), tc.path))
 		})
 	}
 }
 
-func TestDeclaredInputErrors(t *testing.T) {
+func TestProgramInputJoined(t *testing.T) {
+	program, err := compile(t, `-x > 1 || case { a: x && b, -x > 0 }`)
+	if assert.NoError(t, err) {
+		assert.Equal(t, "bool|number", describeAt(program.Input(), "x"))
+	}
+}
+
+func TestInputSatisfies(t *testing.T) {
 	cases := map[string]struct {
 		src  string
-		want error
+		want bool
 	}{
-		"absent closed field":  {src: `order.extra`, want: argex.ErrMissing},
-		"absent literal key":   {src: `order["extra"]`, want: argex.ErrMissing},
-		"absent element field": {src: `order.items[0].qty`, want: argex.ErrMissing},
-		"absent stage field":   {src: `order.items | map i: i.qty`, want: argex.ErrMissing},
-		"number plus string":   {src: `order.total + "x"`, want: argex.ErrType},
-		"access into a string": {src: `order.note.x`, want: argex.ErrType},
-		"negate a string":      {src: `-order.note`, want: argex.ErrType},
-		"string stage body":    {src: `order.items | any i: i.sku`, want: argex.ErrType},
+		"compared field":       {src: `order.total > 1`, want: true},
+		"optional field":       {src: `order.note == "x"`, want: true},
+		"element field":        {src: `order.items | any i: i.sku == "a"`, want: true},
+		"open object field":    {src: `order.meta.x == 1`, want: true},
+		"optional absent":      {src: `order?.extra == 1`, want: true},
+		"untyped name":         {src: `other.x == 1`, want: true},
+		"number plus string":   {src: `order.total + "x" == "a"`, want: false},
+		"absent closed field":  {src: `order.extra == 1`, want: false},
+		"absent element field": {src: `order.items | any i: i.qty == 1`, want: false},
+		"access into a string": {src: `order.note.x == 1`, want: false},
+		"negate a string":      {src: `-order.note`, want: false},
+		"string stage body":    {src: `order.items | any i: i.sku && true`, want: false},
 	}
-	env := declaredEnv(t)
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := compileWith(t, env, tc.src)
-			assert.ErrorIs(t, err, tc.want)
+			program, err := compile(t, tc.src)
+			if !assert.NoError(t, err) {
+				return
+			}
+			assert.Equal(t, tc.want, program.Input().Satisfies(orderInput()))
 		})
 	}
 }
 
-func TestProgramShape(t *testing.T) {
-	env := declaredEnv(t)
-	program, err := compileWith(t, env,
-		`let t = order.total: {t, skus: order.items | map i: i.sku, nested: {n: order.note}}`,
+func TestProgramOutput(t *testing.T) {
+	program, err := compile(t,
+		`{n: 1 + 2, s: "x", items: [1] | map x: x * 2, nested: {b: true}}`,
 	)
 	if !assert.NoError(t, err) {
 		return
 	}
-	shape := program.Shape()
+	shape := program.Output()
 	assert.Equal(t, "object", shape.String())
 	assert.True(t, shape.Closed)
-	assert.Equal(t, "number", shape.Fields["t"].String())
-	assert.Equal(t, "array", shape.Fields["skus"].String())
-	assert.Equal(t, "string", shape.Fields["skus"].Elem.String())
-	assert.Equal(t, "string", shape.Fields["nested"].Fields["n"].String())
-
-	program, err = compileWith(t, env, `order.items`)
-	if !assert.NoError(t, err) {
-		return
-	}
-	elem := program.Shape().Elem
-	if !assert.NotNil(t, elem) {
-		return
-	}
-	assert.Equal(t, "string", elem.Fields["sku"].String())
-
-	loose, err := env.Declare("loose", &argex.Shape{})
-	if !assert.NoError(t, err) {
-		return
-	}
-	program, err = compileWith(t, loose, `loose`)
-	if assert.NoError(t, err) {
-		assert.Equal(t, argex.KindAny, program.Shape().Kind)
-	}
+	assert.Equal(t, "number", shape.Fields["n"].String())
+	assert.Equal(t, "string", shape.Fields["s"].String())
+	assert.Equal(t, "array", shape.Fields["items"].String())
+	assert.Equal(t, "number", shape.Fields["items"].Elem.String())
+	assert.Equal(t, "bool", shape.Fields["nested"].Fields["b"].String())
 }
 
-func TestProgramShapeKindOnly(t *testing.T) {
+func TestProgramOutputKindOnly(t *testing.T) {
 	cases := map[string]string{
 		"number literal":   `1`,
+		"input field":      `order.items`,
 		"object spread":    `{...order}`,
 		"unknown map body": `[1] | map x: x`,
 	}
-	env := declaredEnv(t)
 	for name, src := range cases {
 		t.Run(name, func(t *testing.T) {
-			program, err := compileWith(t, env, src)
+			program, err := compile(t, src)
 			if !assert.NoError(t, err) {
 				return
 			}
-			shape := program.Shape()
-			assert.Equal(t, program.StaticType(), shape.Kind)
+			shape := program.Output()
 			assert.Nil(t, shape.Fields)
 			assert.Nil(t, shape.Elem)
 		})
 	}
 }
 
-func TestEnvDeclare(t *testing.T) {
-	var empty *argex.Env
-	_, err := empty.Declare("order", &argex.Shape{Kind: argex.KindObject})
-	assert.ErrorIs(t, err, argex.ErrFunction)
+// describeAt renders the kind at a path of field names, where "[]" steps into the elements and a
+// trailing "." names a member that every concrete kind fits
+func describeAt(shape *argex.Shape, path string) string {
+	present := strings.HasSuffix(path, ".")
+	path = strings.TrimSuffix(path, ".")
+	for _, part := range splitPath(path) {
+		if shape == nil {
+			return "absent"
+		}
+		if part == "[]" {
+			shape = shape.Elem
+			continue
+		}
+		shape = shape.Fields[part]
+	}
+	switch {
+	case shape == nil:
+		return "absent"
 
-	_, err = argex.NewEnv().Declare("order", nil)
-	assert.ErrorIs(t, err, argex.ErrType)
+	case present && shape.Kind == presentKind():
+		return "present"
 
-	declared := declaredEnv(t)
-	_, err = compileWith(t, argex.DefaultEnv(), `order.extra`)
-	assert.NoError(t, err)
+	case shape.Kind == 0:
+		return "any"
 
-	bound, err := declared.Bind("order", 1.0)
-	if !assert.NoError(t, err) {
-		return
+	default:
+		return shape.String()
 	}
-	program, err := compileWith(t, bound, `order`)
-	if assert.NoError(t, err) {
-		assert.Equal(t, "number", program.StaticType().String())
-	}
-	program, err = compileWith(t, bound, `this.order.total`)
-	if assert.NoError(t, err) {
-		assert.Equal(t, "number", program.StaticType().String())
-	}
-
-	loose, err := declared.Declare("loose", &argex.Shape{})
-	if !assert.NoError(t, err) {
-		return
-	}
-	program, err = compileWith(t, loose, `loose.x`)
-	if assert.NoError(t, err) {
-		assert.Equal(t, "any", program.StaticType().String())
-	}
-	_, err = compileWith(t, loose, `order.extra`)
-	assert.ErrorIs(t, err, argex.ErrMissing)
 }
 
-func declaredEnv(t *testing.T) *argex.Env {
-	t.Helper()
+func splitPath(path string) []string {
+	var res []string
+	for part := range strings.SplitSeq(path, ".") {
+		if part == "" {
+			continue
+		}
+		name, elem := strings.CutSuffix(part, "[]")
+		res = append(res, name)
+		if elem {
+			res = append(res, "[]")
+		}
+	}
+	return res
+}
+
+func presentKind() argex.Kind {
+	return argex.KindBool | argex.KindNumber | argex.KindString | argex.KindArray |
+		argex.KindObject | argex.KindNull | argex.KindFunction
+}
+
+func inputShape(fields shapeFields) *argex.Shape {
+	return &argex.Shape{
+		Kind:   argex.KindObject,
+		Fields: fields,
+	}
+}
+
+func orderInput() *argex.Shape {
 	item := &argex.Shape{
 		Kind:   argex.KindObject,
-		Fields: map[string]*argex.Shape{"sku": {Kind: argex.KindString}},
+		Fields: shapeFields{"sku": {Kind: argex.KindString}},
 		Closed: true,
 	}
 	order := &argex.Shape{
 		Kind: argex.KindObject,
-		Fields: map[string]*argex.Shape{
+		Fields: shapeFields{
 			"total": {Kind: argex.KindNumber},
 			"note":  {Kind: argex.KindString | argex.KindMissing},
 			"items": {Kind: argex.KindArray, Elem: item},
@@ -175,16 +193,14 @@ func declaredEnv(t *testing.T) *argex.Env {
 		},
 		Closed: true,
 	}
-	env, err := argex.DefaultEnv().Declare("order", order)
-	assert.NoError(t, err)
-	return env
+	return inputShape(shapeFields{"order": order})
 }
 
-func compileWith(t *testing.T, env *argex.Env, src string) (*argex.Program, error) {
+func compile(t *testing.T, src string) (*argex.Program, error) {
 	t.Helper()
 	expr, err := argex.Parse(src)
 	if err != nil {
 		return nil, err
 	}
-	return env.Compile(expr)
+	return argex.DefaultEnv().Compile(expr)
 }

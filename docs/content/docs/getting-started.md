@@ -37,7 +37,7 @@ result, err := program.Eval(map[string]any{
 // result: []any{"medium", "large"}
 ```
 
-`Parse` checks the expression's syntax. `Compile` resolves names and checks types. Call `program.Eval(input)` to reuse the compiled program, or use `argex.Eval(source, input)` for a single evaluation. `program.StaticType()` reports the possible result types.
+`Parse` checks the expression's syntax. `Compile` resolves names and checks types. Call `program.Eval(input)` to reuse the compiled program, or use `argex.Eval(source, input)` for a single evaluation. `program.Output()` reports the shape of the result, and `program.Input()` the shape of input it needs.
 
 Programs support concurrent evaluation. Do not mutate bound values while in use or input maps and arrays during evaluation. Custom functions must be safe for concurrent calls.
 

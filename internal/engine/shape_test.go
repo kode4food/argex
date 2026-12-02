@@ -10,7 +10,7 @@ import (
 
 type shapeFields = map[string]*argex.Shape
 
-func TestShapeOverlaps(t *testing.T) {
+func TestShapeSatisfies(t *testing.T) {
 	str := &argex.Shape{Kind: argex.KindString}
 	num := &argex.Shape{Kind: argex.KindNumber}
 	unknown := &argex.Shape{Kind: argex.KindAny}
@@ -69,13 +69,13 @@ func TestShapeOverlaps(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.want, tc.left.Overlaps(tc.right))
-			assert.Equal(t, tc.want, tc.right.Overlaps(tc.left))
+			assert.Equal(t, tc.want, tc.left.Satisfies(tc.right))
+			assert.Equal(t, tc.want, tc.right.Satisfies(tc.left))
 		})
 	}
 }
 
-func TestShapeOverlapsRecursive(t *testing.T) {
+func TestShapeSatisfiesRecursive(t *testing.T) {
 	tree := func(leaf argex.Kind) *argex.Shape {
 		node := &argex.Shape{
 			Kind:   argex.KindObject,
@@ -88,27 +88,19 @@ func TestShapeOverlapsRecursive(t *testing.T) {
 		return node
 	}
 	numbers := tree(argex.KindNumber)
-	assert.True(t, numbers.Overlaps(numbers))
-	assert.True(t, numbers.Overlaps(tree(argex.KindNumber)))
-	assert.False(t, numbers.Overlaps(tree(argex.KindString)))
+	assert.True(t, numbers.Satisfies(numbers))
+	assert.True(t, numbers.Satisfies(tree(argex.KindNumber)))
+	assert.False(t, numbers.Satisfies(tree(argex.KindString)))
 }
 
-func TestDeclaredNilField(t *testing.T) {
+func TestShapeSatisfiesNilField(t *testing.T) {
 	order := &argex.Shape{
 		Kind:   argex.KindObject,
 		Fields: shapeFields{"total": nil},
 		Closed: true,
 	}
-	env, err := argex.DefaultEnv().Declare("order", order)
-	if !assert.NoError(t, err) {
-		return
-	}
-	program, err := compileWith(t, env, `order.total`)
+	program, err := compile(t, `order.total > 1`)
 	if assert.NoError(t, err) {
-		assert.Equal(t, "any", program.StaticType().String())
-	}
-	program, err = compileWith(t, env, `order?.total`)
-	if assert.NoError(t, err) {
-		assert.Equal(t, "missing|any", program.StaticType().String())
+		assert.True(t, program.Input().Satisfies(inputShape(shapeFields{"order": order})))
 	}
 }

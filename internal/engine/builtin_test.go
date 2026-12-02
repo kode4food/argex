@@ -65,7 +65,7 @@ func TestCustomFunctions(t *testing.T) {
 	if !assert.NoError(t, err) {
 		return
 	}
-	assert.True(t, program.StaticType().Is(argex.KindArray))
+	assert.True(t, program.Output().Kind.Is(argex.KindArray))
 	for _, source := range []string{"echo(true)", "echo(1,true)"} {
 		expr, err := argex.Parse(source)
 		if !assert.NoError(t, err) {

@@ -5,17 +5,17 @@ weight: 75
 
 # Type Checking
 
-`program.StaticType()` reports the possible result types, as a `Kind`, without running the expression. Bindings keep their values' types. Unknown types, including undeclared input properties, use `KindAny`.
+`program.Output().Kind` reports the possible result types, as a `Kind`, without running the expression. Bindings keep their values' types. Unknown types, including input properties, use `KindAny`.
 
 ```go
 expression, _ := argex.Parse(`case { str == "hello": true, -1 }`)
 env := argex.DefaultEnv()
 program, err := env.Compile(expression)
-result := program.StaticType() // bool|number
+result := program.Output().Kind // bool|number
 
 expression, _ = argex.Parse(`str == "hello"`)
 program, err = env.Compile(expression)
-program.StaticType().Is(argex.KindBool) // true
+program.Output().Kind.Is(argex.KindBool) // true
 ```
 
 A `Kind` combines `KindBool`, `KindNumber`, `KindString`, `KindArray`, `KindObject`, `KindNull`, `KindMissing`, `KindFunction`, and `KindAny` with `|`.
@@ -27,51 +27,45 @@ A `Kind` combines `KindBool`, `KindNumber`, `KindString`, `KindArray`, `KindObje
 | `Known()` | Whether the kind excludes `KindAny` |
 | `String()` | A label such as `"bool|number"` |
 
-## Input Shapes
+## Shapes
 
-A `Shape` is a `Kind` plus the known fields of an object and the element shape of an array. `env.Declare(name, shape)` gives an input property a shape before compiling. Field access, indexing, `let` bindings, and collection bindings then follow the declared shapes, so the usual checks apply to the values they reach.
+A `Shape` is a `Kind` plus the known fields of an object and the element shape of an array. A field that may be absent includes `KindMissing`, a `Closed` object holds only its known fields, and a zero `Kind` reads as `KindAny`.
+
+`program.Input()` reports the input shape the expression needs, inferred from how it reads `this` and bare names. Bare names are fields of an object input. Field access and indexing add fields and elements, single-name `let` bindings and the element binding of a single collection stage carry the value they bind, and each operator or function records the kinds it accepts. Plain access needs its member present, and `?.` lets it be absent. Destructured names and the bindings of chained stages leave their input open.
 
 ```go
-item := &argex.Shape{
-	Kind:   argex.KindObject,
-	Fields: map[string]*argex.Shape{"sku": {Kind: argex.KindString}},
-	Closed: true,
-}
+expression, _ := argex.Parse(`order.items | any i: i.sku == "a" && order.total > 1`)
+program, _ := argex.DefaultEnv().Compile(expression)
+input := program.Input()
+input.Fields["order"].Fields["total"].Kind // number
+```
+
+`program.Output()` reports the result shape. An object literal result lists its fields, and a `map` result carries its element shape.
+
+```go
+expression, _ := argex.Parse(`{total: 1 + 2, doubled: [1, 2] | map x: x * 2}`)
+program, _ := argex.DefaultEnv().Compile(expression)
+output := program.Output()
+output.Fields["total"].Kind        // number
+output.Fields["doubled"].Elem.Kind // number
+```
+
+`shape.Satisfies(other)` reports whether a value can fit both shapes. A caller checks a program's input shape against the shape of the input it will pass, or a result shape against the shape it expects. Arrays need element shapes that satisfy each other. Objects need shared fields that satisfy each other, and each side's other fields must fit the other side: an open object takes any field, and a closed one takes a field that may be absent. Recursive shapes compare safely.
+
+```go
 order := &argex.Shape{
-	Kind: argex.KindObject,
-	Fields: map[string]*argex.Shape{
-		"total": {Kind: argex.KindNumber},
-		"items": {Kind: argex.KindArray, Elem: item},
-	},
+	Kind:   argex.KindObject,
+	Fields: map[string]*argex.Shape{"total": {Kind: argex.KindNumber}},
 	Closed: true,
 }
-env, _ := argex.DefaultEnv().Declare("order", order)
-
+given := &argex.Shape{
+	Kind:   argex.KindObject,
+	Fields: map[string]*argex.Shape{"order": order},
+}
 expression, _ := argex.Parse(`order.total + "x"`)
-_, err := env.Compile(expression)
-// ErrType: + right operand must be number, not string
-
-expression, _ = argex.Parse(`order.items | map i: i.qty`)
-_, err = env.Compile(expression)
-// ErrMissing: field qty is always missing
+program, _ := argex.DefaultEnv().Compile(expression)
+program.Input().Satisfies(given) // false, because total needs a string
 ```
-
-- A `Closed` object holds only its known fields, so plain access to any other field fails to compile. `?.` reads it as missing.
-- A property that may be absent includes `KindMissing`. Plain access yields the other kinds, and `?.` keeps `KindMissing`.
-- Computed object keys read `KindAny`. Any numeric index reads the array's element shape.
-- A zero `Kind` reads as `KindAny`.
-
-`program.Shape()` reports the result shape. An object literal result lists its fields, and a `map` result carries its element shape, so a caller can check each field it receives.
-
-```go
-expression, _ := argex.Parse(`{total: order.total, skus: order.items | map i: i.sku}`)
-program, _ := env.Compile(expression)
-shape := program.Shape()
-shape.Fields["total"].Kind     // number
-shape.Fields["skus"].Elem.Kind // string
-```
-
-`shape.Overlaps(other)` reports whether a value can fit both shapes, which lets a caller compare a result shape with the shape it expects. Arrays overlap when their element shapes overlap. Objects overlap when their shared fields overlap and each side's other fields fit: an open object takes any field, and a closed one takes a field that may be absent. Recursive shapes compare safely.
 
 ## Type Errors
 

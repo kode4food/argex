@@ -1,6 +1,6 @@
 package engine
 
-func (n *node) annotatePattern(source *node, scope []typedName, env *Env) error {
+func (n *node) annotatePattern(source *node, scope []typedName, inf inference) error {
 	n.inferred = KindAny
 	if source != nil {
 		n.inferred = source.inferred
@@ -8,14 +8,14 @@ func (n *node) annotatePattern(source *node, scope []typedName, env *Env) error 
 	switch n.kind {
 	case nodeDefault:
 		fallback := n.children[1]
-		if err := annotateType(fallback, scope, env); err != nil {
+		if err := annotateType(fallback, scope, inf); err != nil {
 			return err
 		}
 		if n.inferred.Is(KindMissing) {
 			source = fallback
 		}
 		target := n.children[0]
-		if err := target.annotatePattern(source, scope, env); err != nil {
+		if err := target.annotatePattern(source, scope, inf); err != nil {
 			return err
 		}
 		if !n.inferred.Known() || n.inferred.Has(KindMissing) {
@@ -25,7 +25,7 @@ func (n *node) annotatePattern(source *node, scope []typedName, env *Env) error 
 		return nil
 
 	case nodeField:
-		return n.children[0].annotatePattern(source, scope, env)
+		return n.children[0].annotatePattern(source, scope, inf)
 	}
 	if source != nil && countSpreads(source.children) > 0 {
 		source = nil
@@ -33,7 +33,7 @@ func (n *node) annotatePattern(source *node, scope []typedName, env *Env) error 
 	scope = scope[:len(scope):len(scope)]
 	for i, child := range n.children {
 		member := source.patternMember(child, i)
-		if err := child.annotatePattern(member, scope, env); err != nil {
+		if err := child.annotatePattern(member, scope, inf); err != nil {
 			return err
 		}
 		if i+1 < len(n.children) {
@@ -67,19 +67,19 @@ func (n *node) patternMember(field *node, index int) *node {
 }
 
 // annotateLetPattern expects the let value to be annotated already
-func annotateLetPattern(n *node, scope []typedName, env *Env) error {
+func annotateLetPattern(n *node, scope []typedName, inf inference) error {
 	pattern := n.bindingPattern()
 	if err := checkReceiver(n, pattern.patternKind()); err != nil {
 		return err
 	}
 	inner := scope[:len(scope):len(scope)]
-	if err := pattern.annotatePattern(n.children[0], inner, env); err != nil {
+	if err := pattern.annotatePattern(n.children[0], inner, inf); err != nil {
 		return err
 	}
-	return annotateType(n.children[1], patternScope(pattern, inner), env)
+	return annotateType(n.children[1], patternScope(pattern, inner), inf)
 }
 
-func annotateStagePattern(n *node, scope []typedName, env *Env) error {
+func annotateStagePattern(n *node, scope []typedName, inf inference) error {
 	inner := scope[:len(scope):len(scope)]
 	for _, name := range stageOuterNames(n) {
 		bound := typedName{
@@ -89,20 +89,20 @@ func annotateStagePattern(n *node, scope []typedName, env *Env) error {
 		inner = append(inner, bound)
 	}
 	pattern := n.bindingPattern()
-	if err := pattern.annotatePattern(nil, inner, env); err != nil {
+	if err := pattern.annotatePattern(nil, inner, inf); err != nil {
 		return err
 	}
-	return annotateType(n.children[1], patternScope(pattern, inner), env)
+	return annotateType(n.children[1], patternScope(pattern, inner), inf)
 }
 
 // annotateAccumulator types the initial value in the enclosing scope. The accumulator changes per
 // element, so its bindings are untyped
-func annotateAccumulator(n *node, scope []typedName, env *Env) error {
+func annotateAccumulator(n *node, scope []typedName, inf inference) error {
 	if n.kind != nodeReduce {
 		return nil
 	}
 	accumulator := n.accumulator()
-	if err := annotateType(accumulator.children[1], scope, env); err != nil {
+	if err := annotateType(accumulator.children[1], scope, inf); err != nil {
 		return err
 	}
 	inner := scope[:len(scope):len(scope)]
@@ -115,7 +115,7 @@ func annotateAccumulator(n *node, scope []typedName, env *Env) error {
 			inner = append(inner, bound)
 		}
 	}
-	return accumulator.children[0].annotatePattern(nil, inner, env)
+	return accumulator.children[0].annotatePattern(nil, inner, inf)
 }
 
 // patternScope builds scope outside recursive inference so ordinary let and pipeline scopes can

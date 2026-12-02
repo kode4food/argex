@@ -21,7 +21,7 @@ type (
 		optional     bool
 		chained      bool
 		inferred     Kind
-		shape        *Shape
+		source       *inputNeed
 	}
 
 	// nodeKind identifies an AST node's grammar production
